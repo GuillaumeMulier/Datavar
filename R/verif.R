@@ -106,24 +106,24 @@ VerifArgs <- function(...) {
                   }
                   return(VarQuali)
                 },
-                ConfInterP = function(ConfInter, Poids, TypeVar) {
+                ConfInterP = function(ConfInterP, Poids, TypeVar) {
                   if (TypeVar == "binaire") {
-                    ConfInter <- match.arg(ConfInter, c("none", "normal", "newcombe"))
+                    ConfInterP <- match.arg(ConfInterP, c("none", "normal", "newcombe"))
                     if (all(Poids %in% c(0, 1))) {
-                      return(ConfInter)
+                      return(ConfInterP)
                     } else {
-                      if (ConfInter == "none") {
+                      if (ConfInterP == "none") {
                         return("none")
                       } else {
-                        if (ConfInter != "normal")
+                        if (ConfInterP != "normal")
                           message(Information("With weights, only normal confidence interval is supported."))
                         return("normal")
                       }
                     }
                   } else if (TypeVar == "quali") {
-                    ConfInter <- match.arg(ConfInter, c("none", "bonferroni-type", "scheffe-type"))
+                    ConfInterP <- match.arg(ConfInterP, c("none", "bonferroni-type", "scheffe-type"))
                     if (all(Poids %in% c(0, 1))) {
-                      return(ConfInter)
+                      return(ConfInterP)
                     } else {
                       message(Information("With weights, no confidence interval is supported for qualitative variabl."))
                       return("none")
