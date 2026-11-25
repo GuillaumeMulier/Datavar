@@ -141,6 +141,7 @@ TabBinaire <- function(.Data,
     VarBinaire <- VarBinaire[!is.na(VarCroise)]
     Poids <- Poids[!is.na(VarCroise)]
     VarCroise <- VarCroise[!is.na(VarCroise)]
+    if (!is.factor(VarCroise)) VarCroise <- factor(VarCroise, levels = sort(unique(VarCroise)))
     NClasses <- length(unique(VarCroise))
     Paired <- VerifArgs(Paired, .Data, NClasses, x)
 
@@ -193,7 +194,7 @@ TabBinaire <- function(.Data,
     }
     Pourcent <- do.call("sprintf", Pourcent)
     if (Test != "none") Pval <- c(MakeTest(VarBinaire, VarCroise, if (Test == "ztest" & is.null(Paired)) "chisq" else Test, rlang::quo_name(x), rlang::quo_name(y), ChifPval, Apparie = !is.null(Paired), IdPairs = Paired),
-                                  "", if (!is.null(Paired) & ConfInterP != "none") "" else NULL)
+                                  "", if (!is.null(Paired) && ConfInterP != "none") "" else NULL)
     if (SMD) {
       if (NClasses != 2) {
         stop(paste0("For variable \"", PrintVar(rlang::quo_name(x)), "\", there aren't 2 groups and thus pairwise SMDs aren't yet supported. Please set argument \"", PrintArg("SMD"), "\" to FALSE."), call. = FALSE)
@@ -207,7 +208,7 @@ TabBinaire <- function(.Data,
     }
 
     # Adding paired proportions difference if needed
-    if (!is.null(Paired) & ConfInterP != "none") {
+    if (!is.null(Paired) && ConfInterP != "none") {
       ProcessedData <- ProcessPairedQuanti(VarBinaire, VarCroise, Paired, .Data, rlang::quo_name(x))
       if (ConfInterP == "normal") {
         Difference <- ProcessedData[[1]] - ProcessedData[[2]]
@@ -229,11 +230,11 @@ TabBinaire <- function(.Data,
     # Table of results
     Tableau <- data.frame(var = NomLabel,
                           eff = c("n, %", ifelse(Langue == "fr", "  Manquants", ifelse(Langue == "eng", "  Missings", "  ...")),
-                                  if (!is.null(Paired) & ConfInterP != "none") ifelse(Langue == "fr", paste0("  Différence de proportion, IC", round(100 * ConfLevel), "%"),
+                                  if (!is.null(Paired) && ConfInterP != "none") ifelse(Langue == "fr", paste0("  Différence de proportion, IC", round(100 * ConfLevel), "%"),
                                                                                       paste0("  Proportion difference, CI", round(100 * ConfLevel), "%")) else NULL),
                           stringsAsFactors = FALSE)
-    Tableau <- cbind(Tableau, matrix(c(Pourcent, M, if (!is.null(Paired) & ConfInterP != "none") c(IntervalleConfiance, "") else NULL),
-                                     nrow = if (!is.null(Paired) & ConfInterP != "none") 3 else 2, byrow = TRUE))
+    Tableau <- cbind(Tableau, matrix(c(Pourcent, M, if (!is.null(Paired) && ConfInterP != "none") c(IntervalleConfiance, "") else NULL),
+                                     nrow = if (!is.null(Paired) && ConfInterP != "none") 3 else 2, byrow = TRUE))
     attr(Tableau, "crossed") <- "multivariate"
     if (Test != "none") Tableau$pval <- Pval
     if (Grapher) message(Information("Graphs aren't supported in multivariate description."))
@@ -290,7 +291,8 @@ NoMessTabBinaire <- function(.Data,
                              NomCol = NULL,
                              Langue = "eng",
                              Grapher = FALSE,
-                             Simplif = FALSE) {
+                             Simplif = FALSE,
+                             Paired = NULL) {
 
   x <- rlang::enexpr(x)
   y <- rlang::enexpr(y)
@@ -312,7 +314,8 @@ NoMessTabBinaire <- function(.Data,
                                          NomCol = NomCol,
                                          Langue = Langue,
                                          Grapher = Grapher,
-                                         Simplif = Simplif))
+                                         Simplif = Simplif,
+                                         Paired = NULL))
   return(Tableau)
 
 }
@@ -337,7 +340,8 @@ SilentTabBinaire <- function(.Data,
                              NomCol = NULL,
                              Langue = "eng",
                              Grapher = FALSE,
-                             Simplif = FALSE) {
+                             Simplif = FALSE,
+                             Paired = NULL) {
 
   x <- rlang::enexpr(x)
   y <- rlang::enexpr(y)
@@ -359,7 +363,8 @@ SilentTabBinaire <- function(.Data,
                                                           NomCol = NomCol,
                                                           Langue = Langue,
                                                           Grapher = Grapher,
-                                                          Simplif = Simplif)))
+                                                          Simplif = Simplif,
+                                                          Paired = NULL)))
   return(Tableau)
 
 }
