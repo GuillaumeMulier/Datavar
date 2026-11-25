@@ -74,7 +74,7 @@ TabBinaire <- function(.Data,
   NomCateg <- VerifArgs(NomCateg, NomLabel, VarBinaire, x, Binaire = TRUE)
   VarBinaire <- VerifArgs(VarBinaire, NomCateg, x)
   NomLabel <- VerifArgs(NomLabel, VarBinaire, x)
-  Poids <- VerifArgs(Poids, x, VarBinaire, .Data, Paired)
+  Poids <- VerifArgs(Poids, x, VarBinaire, .Data, !is.null(Paired))
   ConfInter <- VerifArgs(ConfInter, Poids, "binaire")
   ConfLevel <- VerifArgs(ConfLevel, x)
   PMissing <- VerifArgs(PMissing)
@@ -148,7 +148,7 @@ TabBinaire <- function(.Data,
     if (!is.null(Paired) & NClasses != 2) stop(paste0("For variable ", PrintVar(rlang::quo_name(x)), ", there is not 2 groups so paired analysis is not possible."), call. = FALSE)
     Test <- VerifTest(Test, "binaire", NClasses, VarBinaire, y, x, Poids, !is.null(Paired))
 
-    # Verification for paired confindence interval
+    # Verification for paired confidence interval
     if (!is.null(Paired)) {
       if (grepl("/", ConfInter)) { # ConfInterP for paired difference and ConfInter for proportions in each group
         ConfInterP <- gsub("^.*/(.*)$", "\\1", ConfInter)
