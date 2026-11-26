@@ -290,8 +290,9 @@ TabBinaire <- function(.Data,
   if (Simplif && NbNa == 0) Tableau <- Tableau[- nrow(Tableau), ]
 
   class(Tableau) <- c("tab_description", class(Tableau))
-  attr(Tableau, "Grapher") <- Grapher & is.null(y)
+  attr(Tableau, "Grapher") <- Grapher & (is.null(y) | Overall)
   attr(Tableau, "Comparer") <- Test != "none"
+  attr(Tableau, "Overall") <- Overall
   return(Tableau)
 
 }
