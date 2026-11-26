@@ -14,6 +14,7 @@
 #' @param PMissing Number of decimals of percentage from whole dataset. NULL (default value) if no percent desired.
 #' @param NomCateg The value of the category which you want to display in the table.
 #' @param NomLabel String giving the name of the class that you want to display in the table.
+#' @param Overall TRUE if you want to add the description of the overall database in addition to the bivariate description.
 #' @param ConfInter Type of confidence interval (from normal, exact = Clopper-Pearson, and jeffreys = Jeffreys). None if no confidence interval is wanted.
 #' @param ConfLevel Level of confidence for confidence intervals (by default 95%).
 #' @param Poids Name of the column of .Data in which the weights are stored. Let NULL for unweighted analysis.
@@ -48,6 +49,7 @@ TabBinaire <- function(.Data,
                        PMissing = NULL,
                        NomCateg = NULL,
                        NomLabel = NULL,
+                       Overall = TRUE,
                        ConfInter = "none",
                        ConfLevel = .95,
                        Poids = NULL,
@@ -64,6 +66,7 @@ TabBinaire <- function(.Data,
   # Interest variables defused so that it is possible to give unquoted arguments
   x <- rlang::enexpr(x)
   VarBinaire <- rlang::eval_tidy(x, data = .Data)
+  NbNa <- sum(is.na(VarBinaire))
   y <- rlang::enexpr(y)
   Poids <- rlang::enexpr(Poids)
 
@@ -81,7 +84,7 @@ TabBinaire <- function(.Data,
   ChifPval <- VerifArgs(ChifPval)
   HelperN <- if (all(Poids %in% c(0, 1))) "%i" else "%.2f" # Helper for formatting of N
 
-  if (is.null(y)) { # Univariate description
+  if (is.null(y) | Overall) { # Univariate description
 
     # Store statistics
     X <- sum(VarBinaire * Poids, na.rm = TRUE)
@@ -108,7 +111,7 @@ TabBinaire <- function(.Data,
         100 * qbeta((1 + ConfLevel) / 2, X + .5, N - X + .5)))
     }
     Pourcent <- do.call("sprintf", Pourcent)
-    if (Test != "none") {
+    if (Test != "none" & is.null(y)) {
       P0 <- VerifArgs(P0, VarBinaire, x)
       Test <- VerifTest(Test, "binaire", 1, VarBinaire, y, x, Poids)
       if (Test != "none") {
@@ -122,23 +125,31 @@ TabBinaire <- function(.Data,
                           eff = c("n, %", ifelse(Langue == "fr", "  Manquants", ifelse(Langue == "eng", "  Missings", "  ..."))),
                           stats = c(Pourcent, M),
                           stringsAsFactors = FALSE)
-    if (Test != "none") Tableau$pval <- Pval
+    if (Test != "none" & is.null(y)) Tableau$pval <- Pval
     if (Grapher) Tableau$graphes <- list(GGBar(VarBinaire, NULL, Poids, Prec), "")
     attr(Tableau, "crossed") <- "univariate"
 
     # Name of columns
     if (is.null(NomCol)) {
-      if (Langue == "fr") {colnames(Tableau) <- if (Grapher) c("Variable", "Label", "Statistiques", if (Test == "none") NULL else "PValue", "Graphes") else c("Variable", "Label", "Statistiques", if (Test == "none") NULL else "PValue")}
-      else if (Langue == "eng") {colnames(Tableau) <- if (Grapher) c("Variable", "Label", "Statistics", if (Test == "none") NULL else "PValue", "Graphs") else c("Variable", "Label", "Statistics", if (Test == "none") NULL else "PValue")}
+      if (Langue == "fr") {colnames(Tableau) <- if (Grapher) c("Variable", "Label", "Total", if (Test == "none" | !is.null(y)) NULL else "PValue", "Graphes") else c("Variable", "Label", "Total", if (Test == "none" | !is.null(y)) NULL else "PValue")}
+      else if (Langue == "eng") {colnames(Tableau) <- if (Grapher) c("Variable", "Label", "Total", if (Test == "none" | !is.null(y)) NULL else "PValue", "Graphs") else c("Variable", "Label", "Total", if (Test == "none" | !is.null(y)) NULL else "PValue")}
     } else {
-      if (length(NomCol) != ncol(Tableau)) stop(paste0("\"", PrintArg("NomCol"), "\" argument isn't of length", ncol(Tableau), "."), call. = FALSE)
-      colnames(Tableau) <- NomCol
+      if (!Overall) {
+        if (length(NomCol) != ncol(Tableau)) stop(paste0("\"", PrintArg("NomCol"), "\" argument isn't of length", ncol(Tableau), "."), call. = FALSE)
+        colnames(Tableau) <- NomCol
+      } else {
+        if (length(NomCol) <= ncol(Tableau)) stop(paste0("\"", PrintArg("NomCol"), "\" argument isn't of sufficient length."), call. = FALSE)
+        colnames(Tableau) <- NomCol[seq_len(ncol(Tableau))]
+      }
     }
 
-  } else { # Crossed description
+  }
+
+  if (!is.null(y)) { # Crossed description
 
     VarCroise <- rlang::eval_tidy(y, data = .Data)
     VarBinaire <- VarBinaire[!is.na(VarCroise)]
+    if (!Overall) NbNa <- sum(is.na(VarBinaire))
     Poids <- Poids[!is.na(VarCroise)]
     VarCroise <- VarCroise[!is.na(VarCroise)]
     if (!is.factor(VarCroise)) VarCroise <- factor(VarCroise, levels = sort(unique(VarCroise)))
@@ -174,6 +185,7 @@ TabBinaire <- function(.Data,
                      X,
                      N,
                      100 * X / N)
+
     if (ConfInter == "normal") {
       StdErr <- as.numeric(by(data.frame(VarBinaire, Poids), VarCroise,
                 \(x) sqrt(WeightedVar(x$VarBinaire, x$Poids, Corr = 0) / sum(as.numeric(!is.na(x$VarBinaire)) * x$Poids))))
@@ -228,41 +240,54 @@ TabBinaire <- function(.Data,
     }
 
     # Table of results
-    Tableau <- data.frame(var = NomLabel,
-                          eff = c("n, %", ifelse(Langue == "fr", "  Manquants", ifelse(Langue == "eng", "  Missings", "  ...")),
-                                  if (!is.null(Paired) && ConfInterP != "none") ifelse(Langue == "fr", paste0("  Différence de proportion, IC", round(100 * ConfLevel), "%"),
-                                                                                      paste0("  Proportion difference, CI", round(100 * ConfLevel), "%")) else NULL),
-                          stringsAsFactors = FALSE)
-    Tableau <- cbind(Tableau, matrix(c(Pourcent, M, if (!is.null(Paired) && ConfInterP != "none") c(IntervalleConfiance, "") else NULL),
+    Tableau2 <- data.frame(var = NomLabel,
+                           eff = c("n, %", ifelse(Langue == "fr", "  Manquants", ifelse(Langue == "eng", "  Missings", "  ...")),
+                                   if (!is.null(Paired) && ConfInterP != "none") ifelse(Langue == "fr", paste0("  Différence de proportion, IC", round(100 * ConfLevel), "%"),
+                                                                                        paste0("  Proportion difference, CI", round(100 * ConfLevel), "%")) else NULL),
+                           stringsAsFactors = FALSE)
+    Tableau2 <- cbind(Tableau2, matrix(c(Pourcent, M, if (!is.null(Paired) && ConfInterP != "none") c(IntervalleConfiance, "") else NULL),
                                      nrow = if (!is.null(Paired) && ConfInterP != "none") 3 else 2, byrow = TRUE))
-    attr(Tableau, "crossed") <- "multivariate"
-    if (Test != "none") Tableau$pval <- Pval
+    if (Test != "none") Tableau2$pval <- Pval
     if (Grapher) message(Information("Graphs aren't supported in multivariate description."))
     # Tableau$graphes <- list(GGBar(VarBinaire, VarCroise, Prec), "")
     # Not that informative to have graphics when multivariate description. I let it only for univariate description
-    if (SMD) {Tableau$smd <- DMS;attr(Tableau, "standardized_mean_difference") <- TempSmd}
+    if (SMD) Tableau2$smd <- DMS
 
     # Names of columns
     if (is.null(NomCol)) {
       if (Langue == "fr") {
-        colnames(Tableau) <- c("Variable", "Label",
-                               paste0(rep("Statistiques (", NClasses), rlang::quo_name(y), "=", unique(VarCroise), ")"),
+        colnames(Tableau2) <- c("Variable", "Label",
+                               paste0(rlang::quo_name(y), "=", unique(VarCroise)),
                                if (Test == "none") NULL else "PValue",
                                if (SMD) "SMD" else NULL)
       } else {
-        colnames(Tableau) <- c("Variable", "Label",
-                               paste0(rep("Statistics (", NClasses), rlang::quo_name(y), "=", unique(VarCroise), ")"),
+        colnames(Tableau2) <- c("Variable", "Label",
+                               paste0(rlang::quo_name(y), "=", unique(VarCroise)),
                                if (Test == "none") NULL else "PValue",
                                if (SMD) "SMD" else NULL)
       }
     } else {
-      if (length(NomCol) != ncol(Tableau)) stop(paste0("\"", PrintArg("NomCol"), "\" argument isn't of length", ncol(Tableau), " for variable \"", rlang::quo_name(x), "\"."), call. = FALSE)
-      colnames(Tableau) <- NomCol
+      if (!Overall) {
+        if (length(NomCol) != ncol(Tableau2)) stop(paste0("\"", PrintArg("NomCol"), "\" argument isn't of length", ncol(Tableau2), "."), call. = FALSE)
+        colnames(Tableau2) <- NomCol
+      } else {
+        if (length(NomCol) != (ncol(Tableau2) + 1)) stop(paste0("\"", PrintArg("NomCol"), "\" argument isn't of length", ncol(Tableau2) + 1, "."), call. = FALSE)
+        colnames(Tableau2) <- NomCol[-3]
+      }
     }
+
+    # Merging with overall table if present
+    if (Overall) {
+      Tableau <- merge(Tableau, Tableau2, by = names(Tableau)[1:2], sort = FALSE)
+    } else {
+      Tableau <- Tableau2
+    }
+    attr(Tableau, "crossed") <- "multivariate"
+    if (SMD) attr(Tableau, "standardized_mean_difference") <- TempSmd
 
   }
 
-  if (Simplif && sum(is.na(VarBinaire)) == 0) Tableau <- Tableau[- nrow(Tableau), ]
+  if (Simplif && NbNa == 0) Tableau <- Tableau[- nrow(Tableau), ]
 
   class(Tableau) <- c("tab_description", class(Tableau))
   attr(Tableau, "Grapher") <- Grapher & is.null(y)
@@ -283,6 +308,7 @@ NoMessTabBinaire <- function(.Data,
                              NomLabel = NULL,
                              ConfInter = c("none", "normal", "exact", "jeffreys"),
                              ConfLevel = .95,
+                             Overall = TRUE,
                              Poids = NULL,
                              Test = "none",
                              SMD = FALSE,
@@ -306,6 +332,7 @@ NoMessTabBinaire <- function(.Data,
                                          NomLabel = NomLabel,
                                          ConfInter = ConfInter,
                                          ConfLevel = ConfLevel,
+                                         Overall = Overall,
                                          Poids = !!Poids,
                                          Test = Test,
                                          SMD = SMD,
@@ -315,7 +342,7 @@ NoMessTabBinaire <- function(.Data,
                                          Langue = Langue,
                                          Grapher = Grapher,
                                          Simplif = Simplif,
-                                         Paired = NULL))
+                                         Paired = Paired))
   return(Tableau)
 
 }
@@ -332,6 +359,7 @@ SilentTabBinaire <- function(.Data,
                              NomLabel = NULL,
                              ConfInter = c("none", "normal", "exact", "jeffreys"),
                              ConfLevel = .95,
+                             Overall = TRUE,
                              Poids = NULL,
                              Test = "none",
                              SMD = FALSE,
@@ -355,6 +383,7 @@ SilentTabBinaire <- function(.Data,
                                                           NomLabel = NomLabel,
                                                           ConfInter = ConfInter,
                                                           ConfLevel = ConfLevel,
+                                                          Overall = Overall,
                                                           Poids = !!Poids,
                                                           Test = Test,
                                                           SMD = SMD,
@@ -364,7 +393,7 @@ SilentTabBinaire <- function(.Data,
                                                           Langue = Langue,
                                                           Grapher = Grapher,
                                                           Simplif = Simplif,
-                                                          Paired = NULL)))
+                                                          Paired = Paired)))
   return(Tableau)
 
 }
