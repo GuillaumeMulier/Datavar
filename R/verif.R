@@ -108,7 +108,7 @@ VerifArgs <- function(...) {
                 },
                 ConfInterP = function(ConfInterP, Poids, TypeVar) {
                   if (TypeVar == "binaire") {
-                    ConfInterP <- match.arg(ConfInterP, c("none", "normal", "newcombe"))
+                    ConfInterP <- match.arg(ConfInterP, c("none", "normal", "newcombe", "bootstrap"))
                     if (all(Poids %in% c(0, 1))) {
                       return(ConfInterP)
                     } else {
@@ -125,7 +125,7 @@ VerifArgs <- function(...) {
                     if (all(Poids %in% c(0, 1))) {
                       return(ConfInterP)
                     } else {
-                      message(Information("With weights, no confidence interval is supported for qualitative variabl."))
+                      message(Information("With weights, no confidence interval is supported for qualitative variable."))
                       return("none")
                     }
                   }
@@ -135,7 +135,7 @@ VerifArgs <- function(...) {
                     ConfInter <- match.arg(ConfInter, c("none", "student", "normal", "bootstrap"))
                     return(ConfInter)
                   } else if (TypeVar == "binaire") {
-                    ConfInter <- match.arg(ConfInter, c("none", "normal", "exact", "jeffreys"))
+                    ConfInter <- match.arg(ConfInter, c("none", "normal", "exact", "jeffreys", "bootstrap"))
                     if (all(Poids %in% c(0, 1))) {
                       return(ConfInter)
                     } else {

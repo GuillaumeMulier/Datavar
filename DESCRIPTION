@@ -29,7 +29,8 @@ Imports:
     tidyr (>= 1.2.1),
     car,
     Rcpp,
-    boot
+    boot,
+    withr
 Suggests: 
     waldo (>= 0.2.5),
     testthat (>= 3.0.0),

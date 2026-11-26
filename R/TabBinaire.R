@@ -109,6 +109,17 @@ TabBinaire <- function(.Data,
       Pourcent <- append(Pourcent, list(
         100 * qbeta((1 - ConfLevel) / 2, X + .5, N - X + .5),
         100 * qbeta((1 + ConfLevel) / 2, X + .5, N - X + .5)))
+    } else if (ConfInter == "bootstrap") {
+      withr::with_seed(seed = 121221,
+                       code = {
+                         ObjBoot <- boot::boot(
+                           data = data.frame(VarBinaire = VarBinaire),
+                           statistic = PropBinBoot,
+                           R = 10000
+                         )
+                       })
+      InterConf <- boot::boot.ci(ObjBoot, conf = ConfLevel, type = "bca")
+      Pourcent <- append(Pourcent, list(100 * InterConf$bca[4], 100 * InterConf$bca[5]))
     }
     Pourcent <- do.call("sprintf", Pourcent)
     if (Test != "none" & is.null(y)) {
@@ -188,7 +199,7 @@ TabBinaire <- function(.Data,
 
     if (ConfInter == "normal") {
       StdErr <- as.numeric(by(data.frame(VarBinaire, Poids), VarCroise,
-                \(x) sqrt(WeightedVar(x$VarBinaire, x$Poids, Corr = 0) / sum(as.numeric(!is.na(x$VarBinaire)) * x$Poids))))
+                              \(x) sqrt(WeightedVar(x$VarBinaire, x$Poids, Corr = 0) / sum(as.numeric(!is.na(x$VarBinaire)) * x$Poids))))
       Pourcent <- append(Pourcent,
                          lapply(c((1 - ConfLevel) / 2, (1 + ConfLevel) / 2), qnorm,
                                 mean = X / N,
@@ -203,6 +214,23 @@ TabBinaire <- function(.Data,
       Pourcent <- append(Pourcent, list(
         100 * qbeta((1 - ConfLevel) / 2, X + .5, N - X + .5),
         100 * qbeta((1 + ConfLevel) / 2, X + .5, N - X + .5)))
+    } else if (ConfInter == "bootstrap") {
+      withr::with_seed(seed = 121221,
+                       code = {
+                         ObjBoot <- boot::boot(
+                           data = data.frame(VarBinaire = VarBinaire, VarCroise = VarCroise),
+                           statistic = PropBinBivBoot,
+                           strata = VarCroise,
+                           R = 10000
+                         )
+                       })
+      ConfHigh <- ConfLow <- numeric(length(levels(VarCroise)))
+      for (i in seq_along(levels(VarCroise))) {
+        InterConf <- boot::boot.ci(ObjBoot, index = i, conf = ConfLevel, type = "bca")
+        ConfLow[i] <- InterConf$bca[4]
+        ConfHigh[i] <- InterConf$bca[5]
+      }
+      Pourcent <- append(Pourcent, list(100 * ConfLow, 100 * ConfHigh))
     }
     Pourcent <- do.call("sprintf", Pourcent)
     if (Test != "none") Pval <- c(MakeTest(VarBinaire, VarCroise, if (Test == "ztest" & is.null(Paired)) "chisq" else Test, rlang::quo_name(x), rlang::quo_name(y), ChifPval, Apparie = !is.null(Paired), IdPairs = Paired),
@@ -214,7 +242,7 @@ TabBinaire <- function(.Data,
         LabelsCroisement <- names(table(VarCroise))
         VarTemp <- factor(VarBinaire, levels = c(0, 1))
         TempSmd <- SmdProp(VarTemp[VarCroise == LabelsCroisement[1]], Poids[VarCroise == LabelsCroisement[1]],
-                                                                 VarTemp[VarCroise == LabelsCroisement[2]], Poids[VarCroise == LabelsCroisement[2]])
+                           VarTemp[VarCroise == LabelsCroisement[2]], Poids[VarCroise == LabelsCroisement[2]])
         DMS <- c(FormatPval(TempSmd, ChifPval), "")
       }
     }
@@ -236,6 +264,19 @@ TabBinaire <- function(.Data,
       } else if (ConfInterP == "newcombe") {
         IntervalleConfiance <- MoverWilsonCI(table(factor(ProcessedData[[1]], levels = c(0, 1)), factor(ProcessedData[[2]], levels = c(0, 1))), 1 - ConfLevel)
         IntervalleConfiance <- sprintf(paste0("N=%i, %.3f [%.3f;%.3f]"), IntervalleConfiance[1], IntervalleConfiance[2], IntervalleConfiance[3], IntervalleConfiance[4])
+      } else if (ConfInterP == "bootstrap") {
+        Difference <- ProcessedData[[1]] - ProcessedData[[2]]
+        Difference <- Difference[!is.na(Difference)]
+        withr::with_seed(seed = 121221,
+                         code = {
+                           ObjBoot <- boot::boot(
+                             data = data.frame(VarBinaire = Difference),
+                             statistic = PropBinBoot,
+                             R = 10000
+                           )
+                         })
+        InterConf <- boot::boot.ci(ObjBoot, conf = ConfLevel, type = "bca")
+        IntervalleConfiance <- sprintf(paste0("N=%i, %.3f [%.3f;%.3f]"), length(Difference), InterConf$t0, InterConf$bca[4], InterConf$bca[5])
       }
     }
 
@@ -246,7 +287,11 @@ TabBinaire <- function(.Data,
                                                                                         paste0("  Proportion difference, CI", round(100 * ConfLevel), "%")) else NULL),
                            stringsAsFactors = FALSE)
     Tableau2 <- cbind(Tableau2, matrix(c(Pourcent, M, if (!is.null(Paired) && ConfInterP != "none") c(IntervalleConfiance, "") else NULL),
-                                     nrow = if (!is.null(Paired) && ConfInterP != "none") 3 else 2, byrow = TRUE))
+                                       nrow = if (!is.null(Paired) && ConfInterP != "none") 3 else 2, byrow = TRUE))
+    Tableau <- rbind(Tableau,
+                     c(NomLabel,
+                       ifelse(Langue == "fr", paste0("  Différence de proportion, IC", round(100 * ConfLevel), "%"), paste0("  Proportion difference, CI", round(100 * ConfLevel), "%")),
+                       ""))
     if (Test != "none") Tableau2$pval <- Pval
     if (Grapher) message(Information("Graphs aren't supported in multivariate description."))
     # Tableau$graphes <- list(GGBar(VarBinaire, VarCroise, Prec), "")
@@ -257,14 +302,14 @@ TabBinaire <- function(.Data,
     if (is.null(NomCol)) {
       if (Langue == "fr") {
         colnames(Tableau2) <- c("Variable", "Label",
-                               paste0(rlang::quo_name(y), "=", unique(VarCroise)),
-                               if (Test == "none") NULL else "PValue",
-                               if (SMD) "SMD" else NULL)
+                                paste0(rlang::quo_name(y), "=", unique(VarCroise)),
+                                if (Test == "none") NULL else "PValue",
+                                if (SMD) "SMD" else NULL)
       } else {
         colnames(Tableau2) <- c("Variable", "Label",
-                               paste0(rlang::quo_name(y), "=", unique(VarCroise)),
-                               if (Test == "none") NULL else "PValue",
-                               if (SMD) "SMD" else NULL)
+                                paste0(rlang::quo_name(y), "=", unique(VarCroise)),
+                                if (Test == "none") NULL else "PValue",
+                                if (SMD) "SMD" else NULL)
       }
     } else {
       if (!Overall) {
@@ -287,7 +332,13 @@ TabBinaire <- function(.Data,
 
   }
 
-  if (Simplif && NbNa == 0) Tableau <- Tableau[- nrow(Tableau), ]
+  if (Simplif && NbNa == 0) {
+    if (!is.null(y) & !is.null(Paired) && ConfInterP != "none") {
+      Tableau <- Tableau[-(nrow(Tableau) - 1), ]
+    } else {
+      Tableau <- Tableau[- nrow(Tableau), ]
+    }
+  }
 
   class(Tableau) <- c("tab_description", class(Tableau))
   attr(Tableau, "Grapher") <- Grapher & (is.null(y) | Overall)

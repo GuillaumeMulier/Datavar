@@ -118,6 +118,18 @@ MoverWilsonCI <- function(Tab, Alpha = .05) {
   return(c("N" = N, "delta" = -Delta, "lower" = -Upper, "upper" = -Lower))
 }
 
+#' Helper function for bootstraping Binary data
+PropBinBoot <- function(dat, inds) {
+  Donnees <- dat[inds, , drop = FALSE]
+  return(c(mean(Donnees$VarBinaire)))
+}
+
+#' Helper function for bootstraping Binary data in bivariate statistics
+PropBinBivBoot <- function(dat, inds) {
+  Donnees <- dat[inds, , drop = FALSE]
+  return(tapply(Donnees$VarBinaire, Donnees$VarCroise, mean))
+}
+
 
 #' Print variable in message
 PrintVar <- function(x) cli::combine_ansi_styles(cli::style_underline, cli::bg_br_red, cli::col_black)(x)
