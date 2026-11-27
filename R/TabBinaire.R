@@ -71,7 +71,7 @@ TabBinaire <- function(.Data,
   Poids <- rlang::enexpr(Poids)
 
   # Verifications
-  stopifnot(is.logical(Grapher), length(Grapher) == 1)
+  stopifnot(is.logical(Grapher), length(Grapher) == 1, is.logical(Overall), length(Overall) == 1)
   Langue <- VerifArgs(Langue)
   Prec <- VerifArgs(Prec, x)
   NomCateg <- VerifArgs(NomCateg, NomLabel, VarBinaire, x, Binaire = TRUE)
