@@ -77,7 +77,7 @@ TabBinaire <- function(.Data,
   NomCateg <- VerifArgs(NomCateg, NomLabel, VarBinaire, x, Binaire = TRUE)
   VarBinaire <- VerifArgs(VarBinaire, NomCateg, x)
   NomLabel <- VerifArgs(NomLabel, VarBinaire, x)
-  Poids <- VerifArgs(Poids, x, VarBinaire, .Data, !is.null(Paired))
+  Poids <- VerifArgs(Poids, x, VarBinaire, .Data, Paired)
   ConfInter <- VerifArgs(ConfInter, Poids, "binaire")
   ConfLevel <- VerifArgs(ConfLevel, x)
   PMissing <- VerifArgs(PMissing)

@@ -177,7 +177,7 @@ VerifArgs <- function(...) {
                     Poids[is.na(Poids)] <- 0
                     if (!is.numeric(Poids) || length(Poids) != length(Variable) || any(Poids < 0))
                       stop(paste0("For variable \"", PrintVar(rlang::quo_name(x)), "\", the argument \"", PrintArg("Poids"), "\" should either be NULL if you don't want to weight or the column of a numeric positive vector of the same length as the variable to describe."), call. = FALSE)
-                    if (Paired) {
+                    if (!is.null(Paired)) {
                       message(Attention(paste0("In case of paired data, weights are not supported and are set to 1 (variable \"", PrintVar(rlang::quo_name(x)), "\").")))
                       Poids <- rep(1, length(Variable))
                     }

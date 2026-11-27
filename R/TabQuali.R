@@ -78,15 +78,8 @@ TabQuali <- function(.Data,
   Langue <- VerifArgs(Langue)
   Prec <- VerifArgs(Prec, x)
   VarQuali <- VerifArgs(VarQuali, Ordonnee, x)
-  Poids <- VerifArgs(Poids, x, VarQuali, .Data)
-  if (grepl("/", ConfInter)) { # ConfInterP for paired difference and ConfInter for proportions in each group
-    ConfInterP <- gsub("^.*/(.*)$", "\\1", ConfInter)
-    ConfInter <- gsub("^(.*)/.*$", "\\1", ConfInter)
-  } else {
-    ConfInterP <- ConfInter
-  }
+  Poids <- VerifArgs(Poids, x, VarQuali, .Data, Paired)
   ConfInter <- VerifArgs(ConfInter, Poids, "quali")
-  ConfInterP <- VerifArgs(ConfInterP, Poids, "quali")
   ConfLevel <- VerifArgs(ConfLevel, x)
   NomVariable <- VerifArgs(NomVariable, x)
   PMissing <- VerifArgs(PMissing)
@@ -166,6 +159,15 @@ TabQuali <- function(.Data,
     # Verifications on statistical test
     if (!is.null(Paired) & NClasses != 2) stop(paste0("For variable ", PrintVar(rlang::quo_name(x)), ", there is not 2 groups so paired analysis is not possible."), call. = FALSE)
     Test <- VerifTest(Test, "quali", NClasses, VarQuanti, y, x, Poids, !is.null(Paired))
+
+    # Verification for paired confidence interval
+    if (grepl("/", ConfInter)) { # ConfInterP for paired difference and ConfInter for proportions in each group
+      ConfInterP <- gsub("^.*/(.*)$", "\\1", ConfInter)
+      ConfInter <- gsub("^(.*)/.*$", "\\1", ConfInter)
+    } else {
+      ConfInterP <- ConfInter
+    }
+    ConfInterP <- VerifArgs(ConfInterP, Poids, "quali")
 
     # Statistics
     X <- dplyr::count(data.frame(VarQuali, VarCroise, Poids), VarQuali, VarCroise, wt = Poids, name = "Freq") |>
