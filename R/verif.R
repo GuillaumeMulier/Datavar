@@ -121,7 +121,7 @@ VerifArgs <- function(...) {
                       }
                     }
                   } else if (TypeVar == "quali") {
-                    ConfInterP <- match.arg(ConfInterP, c("none", "bonferroni-type", "scheffe-type"))
+                    ConfInterP <- match.arg(ConfInterP, c("none", "bonferroni-type", "scheffe-type", "bootstrap"))
                     if (all(Poids %in% c(0, 1))) {
                       return(ConfInterP)
                     } else {
@@ -148,7 +148,7 @@ VerifArgs <- function(...) {
                       }
                     }
                   } else if (TypeVar == "quali") {
-                    ConfInter <- match.arg(ConfInter, c("none", "normal", "exact", "jeffreys"))
+                    ConfInter <- match.arg(ConfInter, c("none", "normal", "exact", "jeffreys", "bootstrap"))
                     if (all(Poids %in% c(0, 1))) {
                       return(ConfInter)
                     } else {

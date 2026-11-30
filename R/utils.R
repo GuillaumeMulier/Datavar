@@ -130,6 +130,18 @@ PropBinBivBoot <- function(dat, inds) {
   return(tapply(Donnees$VarBinaire, Donnees$VarCroise, mean))
 }
 
+#' Helper function for bootstraping Qualitative data
+PropQualiBoot <- function(dat, inds, .labs) {
+  Donnees <- dat[inds, , drop = FALSE]
+  return(vapply(.labs, \(l) mean(Donnees$VarQuali == l), numeric(1)))
+}
+
+#' Helper function for bootstraping Qualitative data
+PropQualiPaireBoot <- function(dat, inds) {
+  Donnees <- dat[inds, , drop = FALSE]
+  TableauContingence <- table(Donnees$grp1, Donnees$grp2)
+  return((rowSums(TableauContingence) - colSums(TableauContingence)) / sum(TableauContingence))
+}
 
 #' Print variable in message
 PrintVar <- function(x) cli::combine_ansi_styles(cli::style_underline, cli::bg_br_red, cli::col_black)(x)

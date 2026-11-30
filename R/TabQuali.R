@@ -82,6 +82,14 @@ TabQuali <- function(.Data,
   Prec <- VerifArgs(Prec, x)
   VarQuali <- VerifArgs(VarQuali, Ordonnee, x)
   Poids <- VerifArgs(Poids, x, VarQuali, .Data, Paired)
+  if (!is.null(Paired)) {
+    if (grepl("/", ConfInter)) { # ConfInterP for paired difference and ConfInter for proportions in each group
+      ConfInterP <- gsub("^.*/(.*)$", "\\1", ConfInter)
+      ConfInter <- gsub("^(.*)/.*$", "\\1", ConfInter)
+    } else {
+      ConfInterP <- ConfInter
+    }
+  }
   ConfInter <- VerifArgs(ConfInter, Poids, "quali")
   ConfLevel <- VerifArgs(ConfLevel, x)
   NomVariable <- VerifArgs(NomVariable, x)
@@ -119,6 +127,23 @@ TabQuali <- function(.Data,
       Pourcent <- append(Pourcent, list(
         100 * qbeta((1 - ConfLevel) / 2, X + .5, N - X + .5),
         100 * qbeta((1 + ConfLevel) / 2, X + .5, N - X + .5)))
+    } else if (ConfInter == "bootstrap") {
+      withr::with_seed(seed = 121221,
+                       code = {
+                         ObjBoot <- boot::boot(
+                           data = data.frame(VarQuali = VarQuali),
+                           statistic = PropQualiBoot,
+                           .labs = names(X),
+                           R = 10000
+                         )
+                       })
+      ConfHigh <- ConfLow <- numeric(length(names(X)))
+      for (i in seq_along(names(X))) {
+        InterConf <- boot::boot.ci(ObjBoot, index = i, conf = ConfLevel, type = "bca")
+        ConfLow[i] <- InterConf$bca[4]
+        ConfHigh[i] <- InterConf$bca[5]
+      }
+      Pourcent <- append(Pourcent, list(100 * ConfLow, 100 * ConfHigh))
     }
     Pourcent <- do.call("sprintf", Pourcent)
     if (Test != "none" & is.null(y)) {
@@ -171,15 +196,7 @@ TabQuali <- function(.Data,
     # Verifications on statistical test
     if (!is.null(Paired) & NClasses != 2) stop(paste0("For variable ", PrintVar(rlang::quo_name(x)), ", there is not 2 groups so paired analysis is not possible."), call. = FALSE)
     Test <- VerifTest(Test, "quali", NClasses, VarQuanti, y, x, Poids, !is.null(Paired))
-
-    # Verification for paired confidence interval
-    if (grepl("/", ConfInter)) { # ConfInterP for paired difference and ConfInter for proportions in each group
-      ConfInterP <- gsub("^.*/(.*)$", "\\1", ConfInter)
-      ConfInter <- gsub("^(.*)/.*$", "\\1", ConfInter)
-    } else {
-      ConfInterP <- ConfInter
-    }
-    ConfInterP <- VerifArgs(ConfInterP, Poids, "quali")
+    if (!is.null(Paired)) ConfInterP <- VerifArgs(ConfInterP, Poids, "quali")
 
     # Statistics
     X <- dplyr::count(data.frame(VarQuali, VarCroise, Poids), VarQuali, VarCroise, wt = Poids, name = "Freq") |>
@@ -224,6 +241,23 @@ TabQuali <- function(.Data,
           Pourcent <- append(Pourcent, list(
             100 * qbeta((1 - ConfLevel) / 2, .X$Freq + .5, .N - .X$Freq + .5),
             100 * qbeta((1 + ConfLevel) / 2, .X$Freq + .5, .N - .X$Freq + .5)))
+        } else if (ConfInter == "bootstrap") {
+          withr::with_seed(seed = 121221,
+                           code = {
+                             ObjBoot <- boot::boot(
+                               data = data.frame(VarQuali = VarTempQ),
+                               statistic = PropQualiBoot,
+                               .labs = .X$VarQuali,
+                               R = 10000
+                             )
+                           })
+          ConfHigh <- ConfLow <- numeric(length(.X$VarQuali))
+          for (i in seq_along(.X$VarQuali)) {
+            InterConf <- boot::boot.ci(ObjBoot, index = i, conf = ConfLevel, type = "bca")
+            ConfLow[i] <- InterConf$bca[4]
+            ConfHigh[i] <- InterConf$bca[5]
+          }
+          Pourcent <- append(Pourcent, list(100 * ConfLow, 100 * ConfHigh))
         }
         Pourcent <- do.call("sprintf", Pourcent)
 
@@ -265,6 +299,24 @@ TabQuali <- function(.Data,
         L[(B ** 2 - 4 * A * C) > 0] <- ((-B - sqrt(B ** 2 - 4 * A * C)) / (2 * A))[(B ** 2 - 4 * A * C) > 0]
         U[(B ** 2 - 4 * A * C) > 0] <- ((-B + sqrt(B ** 2 - 4 * A * C)) / (2 * A))[(B ** 2 - 4 * A * C) > 0]
         IntervalleConfiance <- sprintf("%.3f [%.3f;%.3f]", DeltaMarg, L, U)
+        PourcentsCrois <- do.call("rbind", lapply(seq_len(nrow(PourcentsCrois) - 1), \(x) rbind(PourcentsCrois[x, ], c(IntervalleConfiance[x], "")))) |>
+          rbind(PourcentsCrois[nrow(PourcentsCrois), ])
+      } else if (ConfInterP == "bootstrap") {
+        withr::with_seed(seed = 121221,
+                         code = {
+                           ObjBoot <- boot::boot(
+                             data = data.frame(grp1 = ProcessedData[[1]], grp2 = ProcessedData[[2]]),
+                             statistic = PropQualiPaireBoot,
+                             R = 10000
+                           )
+                         })
+        ConfHigh <- ConfLow <- numeric(NClasses)
+        for (i in seq_len(NClasses)) {
+          InterConf <- boot::boot.ci(ObjBoot, index = i, conf = ConfLevel, type = "bca")
+          ConfLow[i] <- InterConf$bca[4]
+          ConfHigh[i] <- InterConf$bca[5]
+        }
+        IntervalleConfiance <- sprintf("%.3f [%.3f;%.3f]", DeltaMarg, ConfLow, ConfHigh)
         PourcentsCrois <- do.call("rbind", lapply(seq_len(nrow(PourcentsCrois) - 1), \(x) rbind(PourcentsCrois[x, ], c(IntervalleConfiance[x], "")))) |>
           rbind(PourcentsCrois[nrow(PourcentsCrois), ])
       }
@@ -323,7 +375,22 @@ TabQuali <- function(.Data,
 
     # Merging with overall table if present
     if (Overall) {
+      if (!is.null(Paired) && ConfInterP != "none") {
+        AddLigne <- 0
+        for (i in seq_len(nrow(Tableau))) {
+          if (Tableau[i + AddLigne, 2] != Tableau2[i + AddLigne, 2]) {
+            Tableau <- rbind(Tableau[seq_len(i + AddLigne) - 1, ],
+                             c(Tableau2[i + AddLigne, 1], Tableau2[i + AddLigne, 2], rep("", ncol(Tableau) - 2)),
+                             Tableau[seq(i + AddLigne, nrow(Tableau)), ])
+            AddLigne <- AddLigne + 1
+          }
+        }
+      }
+      # A little tricky and dirty, but adding lines in Tableau and performing the join with multiple rows with same values
+      Tableau[, 1] <- paste0(Tableau[, 1], "&&", seq_len(nrow(Tableau)))
+      Tableau2[, 1] <- paste0(Tableau2[, 1], "&&", seq_len(nrow(Tableau2)))
       Tableau <- merge(Tableau, Tableau2, by = names(Tableau)[1:2], sort = FALSE)
+      Tableau[, 1] <- gsub("&&\\d+$", "", Tableau[, 1])
     } else {
       Tableau <- Tableau2
     }
