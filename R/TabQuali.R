@@ -15,6 +15,7 @@
 #' @param NomVariable The Name of the variable you want to display. If not supplied, the name of the variable in data is used.
 #' @param Overall TRUE if you want to add the description of the overall database in addition to the bivariate description.
 #' @param ConfInter Type of confidence interval (from normal, exact = Clopper-Pearson, and jeffreys = Jeffreys). None if no confidence interval is wanted.
+#' If different type of confidence intervals are desired between proportions and paired difference, specify by separating the types with "/".
 #' @param ConfLevel Level of confidence for confidence intervals (by default 95%).
 #' @param Poids Name of the column of .Data in which the weights are stored. Let NULL for unweighted analysis.
 #' @param Test String giving the name of the comparison test performed ("none", "chisq", "fisher", "multinomial").

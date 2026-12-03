@@ -12,6 +12,7 @@
 #' @param Prec Number of decimals for the statistics.
 #' @param PMissing Number of decimals of percentage from whole dataset. NULL (default value) if no percent desired.
 #' @param NomVariable String giving the name you want to display in the table. Automatic display if unspecified.
+#' @param Overall TRUE if you want to add the description of the overall database in addition to the bivariate description.
 #' @param Mode String to indicate what statistics to display. If unspecified, by default give median, interquartile and range ("med" for
 #' median, "moy" for mean, "sd" for standard deviation, "iq" for interquartile and "rg" fo range).
 #' @param Poids Name of the column of .Data in which the weights are stored. Let NULL for unweighted analysis.
@@ -43,6 +44,7 @@ TabQuanti <- function(.Data,
                       Prec = 0,
                       PMissing = NULL,
                       NomVariable = NULL,
+                      Overall = TRUE,
                       Mode = "mediqrg",
                       Poids = NULL,
                       Test = "none",
@@ -60,11 +62,12 @@ TabQuanti <- function(.Data,
   # Interest variables defused so that it is possible to give unquoted arguments
   x <- rlang::enexpr(x)
   VarQuanti <- rlang::eval_tidy(x, data = .Data)
+  NbNa <- sum(is.na(VarQuanti))
   y <- rlang::enexpr(y)
   Poids <- rlang::enexpr(Poids)
 
   # Verifications
-  stopifnot(is.logical(Grapher), length(Grapher) == 1)
+  stopifnot(is.logical(Grapher), length(Grapher) == 1, is.logical(Overall), length(Overall) == 1)
   Langue <- VerifArgs(Langue)
   Prec <- VerifArgs(Prec, x)
   NomVariable <- VerifArgs(NomVariable, x)
@@ -77,7 +80,7 @@ TabQuanti <- function(.Data,
   Mode <- VerifArgs(Mode, x, Langue, Prec, PMissing, HelperN)
   ChifPval <- VerifArgs(ChifPval)
 
-  if (is.null(y)) { # Univariate description
+  if (is.null(y) | Overall) { # Univariate description
 
     # Store statistics and labels
     Statistics <- purrr::map_chr(
@@ -88,10 +91,10 @@ TabQuanti <- function(.Data,
       }
     )
     Labelliseurs <- purrr::map_chr(Mode, \(tab) return(paste(tab$label, collapse = ", ")))
-    if (Test != "none") {
+    if (Test != "none" & is.null(y)) {
       Mu0 <- VerifArgs(Mu0, VarQuanti, x)
       Test <- VerifTest(Test, "quanti", 1, VarQuanti, y, x, Poids)
-      if (Test != "none") {
+      if (Test != "none" & is.null(y)) {
         NomVariable <- paste0(NomVariable, sprintf(paste0(" [*&mu;~0~=", Prec, "*]"), Mu0))
         Pval <- MakeTest(VarQuanti, NULL, Test, rlang::quo_name(x), NULL, ChifPval, Mu = Mu0)
       }
@@ -102,29 +105,31 @@ TabQuanti <- function(.Data,
                           eff = Labelliseurs,
                           stats = Statistics,
                           stringsAsFactors = FALSE)
-    if (Test != "none") Tableau$pval <- c("", Pval, rep("", nrow(Tableau) - 2))
+    if (Test != "none" & is.null(y)) Tableau$pval <- c("", Pval, rep("", nrow(Tableau) - 2))
     if (Grapher) Tableau$graphes <- c(list(GGHist(VarQuanti, Poids)), rep("", nrow(Tableau) - 1))
     attr(Tableau, "crossed") <- "univariate"
 
     # Name of columns
     if (is.null(NomCol)) {
-      if (Langue == "fr") {colnames(Tableau) <- if (Grapher) c("Variable", "Label", "Statistiques", if (Test == "none") NULL else "PValue", "Graphes") else c("Variable", "Label", "Statistiques", if (Test == "none") NULL else "PValue")}
-      else if (Langue == "eng") {colnames(Tableau) <- if (Grapher) c("Variable", "Label", "Statistics", if (Test == "none") NULL else "PValue", "Graphs") else c("Variable", "Label", "Statistics", if (Test == "none") NULL else "PValue")}
+      if (Langue == "fr") {colnames(Tableau) <- if (Grapher) c("Variable", "Label", "Total", if (Test == "none" | !is.null(y)) NULL else "PValue", "Graphes") else c("Variable", "Label", "Total", if (Test == "none" | !is.null(y)) NULL else "PValue")}
+      else if (Langue == "eng") {colnames(Tableau) <- if (Grapher) c("Variable", "Label", "Total", if (Test == "none" | !is.null(y)) NULL else "PValue", "Graphs") else c("Variable", "Label", "Total", if (Test == "none" | !is.null(y)) NULL else "PValue")}
     } else {
-      if (length(NomCol) != ncol(Tableau)) stop(paste0("\"", PrintArg("NomCol"), "\" argument isn't of length", ncol(Tableau), " for ", PrintVar(rlang::quo_name(x)), "."), call. = FALSE)
-      colnames(Tableau) <- NomCol
+      if (!Overall) {
+        if (length(NomCol) != ncol(Tableau)) stop(paste0("\"", PrintArg("NomCol"), "\" argument isn't of length", ncol(Tableau), "."), call. = FALSE)
+        colnames(Tableau) <- NomCol
+      } else {
+        if (length(NomCol) <= ncol(Tableau)) stop(paste0("\"", PrintArg("NomCol"), "\" argument isn't of sufficient length."), call. = FALSE)
+        colnames(Tableau) <- NomCol[seq_len(ncol(Tableau))]
+      }
     }
 
-    # Simplify table if no missing values
-    if (Simplif && sum(is.na(VarQuanti)) == 0) {
-      Tableau[1, 2] <- "N"
-      Tableau[1, 3] <- gsub("^(.+), .*$", "\\1", Tableau[1, 3])
-    }
+  }
 
-  } else { # Multivariate description
+  if (!is.null(y)) { # Multivariate description
 
     VarCroise <- rlang::eval_tidy(y, data = .Data)
     VarQuanti <- VarQuanti[!is.na(VarCroise)]
+    if (!Overall) NbNa <- sum(is.na(VarQuanti))
     Poids <- Poids[!is.na(VarCroise)]
     VarCroise <- VarCroise[!is.na(VarCroise)]
     NClasses <- length(unique(VarCroise))
@@ -146,8 +151,8 @@ TabQuanti <- function(.Data,
                            )
                          })
     Labelliseurs <- purrr::map_chr(Mode, \(tab) return(paste(tab$label, collapse = ", ")))
-    if (!is.null(Paired) & ConfInter != "none") { # Add the difference of means when paired data and confidence interval is asked
-      ProcessedData <- ProcessPairedQuanti(VarQuanti, VarCroise, Paired, .Data, NameX)
+    if (!is.null(Paired) && ConfInter != "none") { # Add the difference of means when paired data and confidence interval is asked
+      ProcessedData <- ProcessPairedQuanti(VarQuanti, VarCroise, Paired, .Data, rlang::quo_name(x))
       Difference <- ProcessedData[[1]] - ProcessedData[[2]]
       N <- sum(!is.na(Difference))
       MoyD <- mean(Difference, na.rm = TRUE)
@@ -160,16 +165,21 @@ TabQuanti <- function(.Data,
         Statistics[[2]] <- c(Statistics[[2]], "")
       } else if (ConfInter == "normal") {
         if (N < 30)
-          warning(Attention(paste0("Less than 30 observations, ensure that assumptions are checked for variable \"", PrintVar(NameX), "\".")), immediate. = TRUE, call. = FALSE)
+          warning(Attention(paste0("Less than 30 observations, ensure that assumptions are checked for variable \"", PrintVar(rlang::quo_name(x)), "\".")), immediate. = TRUE, call. = FALSE)
         IntervalleConfiance <- MoyD + qnorm(c((1 - ConfLevel) / 2, (1 + ConfLevel) / 2)) * SdD / sqrt(N)
         Statistics[[1]] <- c(Statistics[[1]], sprintf(paste0("N=%i, ", Prec, " [", Prec, ";", Prec, "]"), N, MoyD, IntervalleConfiance[1], IntervalleConfiance[2]))
         Statistics[[2]] <- c(Statistics[[2]], "")
       } else if (ConfInter == "bootstrap") {
-        MeanBoot <- function(Donnees, Indices) mean(Donnees[Indices])
-        set.seed(121221)
-        on.exit(set.seed(NULL), add = TRUE)
-        IntervalleConfiance <- quantile(boot::boot(Difference[!is.na(Difference)], MeanBoot, R = 5000)$t[, 1], probs = c((1 - ConfLevel) / 2, (1 + ConfLevel) / 2))
-        Statistics[[1]] <- c(Statistics[[1]], sprintf(paste0("N=%i, ", Prec, " [", Prec, ";", Prec, "]"), N, MoyD, IntervalleConfiance[1], IntervalleConfiance[2]))
+        withr::with_seed(seed = 121221,
+                         code = {
+                           ObjBoot <- boot::boot(
+                             data = data.frame(VarBinaire = Difference),
+                             statistic = PropBinBoot,
+                             R = 10000
+                           )
+                         })
+        InterConf <- boot::boot.ci(ObjBoot, conf = ConfLevel, type = "bca")
+        Statistics[[1]] <- c(Statistics[[1]], sprintf(paste0("N=%i, ", Prec, " [", Prec, ";", Prec, "]"), N, MoyD, InterConf$bca[4], InterConf$bca[5]))
         Statistics[[2]] <- c(Statistics[[2]], "")
       }
       if (Langue == "fr") {
@@ -191,45 +201,64 @@ TabQuanti <- function(.Data,
     }
 
     # Table of results
-    Tableau <- data.frame(var = NomVariable,
+    Tableau2 <- data.frame(var = NomVariable,
                           eff = Labelliseurs,
                           stringsAsFactors = FALSE)
-    Tableau <- suppressMessages(cbind(Tableau, do.call("cbind", Statistics)))
-    if (Test != "none") Tableau$pval <- Pval
-    if (Grapher & is.null(Paired)) {
+    Tableau2 <- suppressMessages(cbind(Tableau2, do.call("cbind", Statistics)))
+    Tableau <- rbind(Tableau,
+                     c(NomVariable,
+                       ifelse(Langue == "fr", paste0("Différence de moyennes, CI", round(100 * ConfLevel), "%"), paste0("Mean difference, IC", round(100 * ConfLevel), "%")),
+                       ""))
+    if (Test != "none") Tableau2$pval <- Pval
+    if (Grapher) {
       message(Information("Graphs aren't supported in multivariate description for unpaired data."))
-    } else if (Grapher & !is.null(Paired)) {
-      Tableau$graphes <- c(list(GGHist(Difference, rep(1, length(Difference)))), rep("", nrow(Tableau) - 1))
     }
-    if (SMD) {Tableau$smd <- DMS;attr(Tableau, "standardized_mean_difference") <- TempSmd}
-    attr(Tableau, "crossed") <- "multivariate"
+    # else if (Grapher & !is.null(Paired)) {
+    #   Tableau2$graphes <- c(list(GGHist(Difference, rep(1, length(Difference)))), rep("", nrow(Tableau2) - 1))
+    # }
+    if (SMD) Tableau2$smd <- DMS
+    attr(Tableau2, "crossed") <- "multivariate"
 
     # Names of columns
     if (is.null(NomCol)) {
       if (Langue == "fr") {
-        colnames(Tableau) <- c("Variable", "Label",
-                               paste0(rep("Statistiques (", NClasses), rlang::quo_name(y), "=", unique(VarCroise), ")"),
+        colnames(Tableau2) <- c("Variable", "Label",
+                               paste0(rlang::quo_name(y), "=", unique(VarCroise)),
                                if (Test == "none") NULL else "PValue",
-                               if (Grapher & !is.null(Paired)) "Graphes" else NULL,
+                               # if (Grapher & !is.null(Paired)) "Graphes" else NULL,
                                if (SMD) "SMD" else NULL)
       } else {
-        colnames(Tableau) <- c("Variable", "Label",
-                               paste0(rep("Statistics (", NClasses), rlang::quo_name(y), "=", unique(VarCroise), ")"),
+        colnames(Tableau2) <- c("Variable", "Label",
+                               paste0(rlang::quo_name(y), "=", unique(VarCroise)),
                                if (Test == "none") NULL else "PValue",
-                               if (Grapher & !is.null(Paired)) "Graphs" else NULL,
+                               # if (Grapher & !is.null(Paired)) "Graphs" else NULL,
                                if (SMD) "SMD" else NULL)
       }
     } else {
-      if (length(NomCol) != ncol(Tableau)) stop(paste0("\"", PrintArg("NomCol"), "\" argument isn't of length", ncol(Tableau), " for variable \"", PrintVar(rlang::quo_name(x)), "\"."), call. = FALSE)
-      colnames(Tableau) <- NomCol
+      if (!Overall) {
+        if (length(NomCol) != ncol(Tableau2)) stop(paste0("\"", PrintArg("NomCol"), "\" argument isn't of length", ncol(Tableau2), "."), call. = FALSE)
+        colnames(Tableau2) <- NomCol
+      } else {
+        if (length(NomCol) != (ncol(Tableau2) + 1)) stop(paste0("\"", PrintArg("NomCol"), "\" argument isn't of length", ncol(Tableau2) + 1, "."), call. = FALSE)
+        colnames(Tableau2) <- NomCol[-3]
+      }
     }
 
-    # Simplify table if no missing values
-    if (Simplif && sum(is.na(VarQuanti)) == 0) {
-      Tableau[1, 2] <- "N"
-      Tableau[1, 3:4] <- gsub("^(.+), .*$", "\\1", Tableau[1, 3:4])
+    # Merging with overall table if present
+    if (Overall) {
+      Tableau <- merge(Tableau, Tableau2, by = names(Tableau)[1:2], sort = FALSE)
+    } else {
+      Tableau <- Tableau2
     }
+    attr(Tableau, "crossed") <- "multivariate"
+    if (SMD) attr(Tableau, "standardized_mean_difference") <- TempSmd
 
+  }
+
+  # Simplify table if no missing values
+  if (Simplif && NbNa == 0) {
+    Tableau[1, 2] <- "N"
+    Tableau[1, if (is.null(y)) 3 else if (Overall) 3:5 else 3:4] <- gsub("^(.+), .*$", "\\1", Tableau[1, if (is.null(y)) 3 else if (Overall) 3:5 else 3:4])
   }
 
   class(Tableau) <- c("tab_description", class(Tableau))
@@ -247,6 +276,7 @@ NoMessTabQuanti <- function(.Data,
                             Prec = 0,
                             PMissing = NULL,
                             NomVariable = NULL,
+                            Overall = TRUE,
                             Mode = "mediqrg",
                             Poids = NULL,
                             Test = "none",
@@ -267,6 +297,7 @@ NoMessTabQuanti <- function(.Data,
                                         Prec = Prec,
                                         PMissing = PMissing,
                                         NomVariable = NomVariable,
+                                        Overall = Overall,
                                         Mode = Mode,
                                         Poids = !!Poids,
                                         Test = Test,
@@ -290,6 +321,7 @@ SilentTabQuanti <- function(.Data,
                             Prec = 0,
                             PMissing = NULL,
                             NomVariable = NULL,
+                            Overall = TRUE,
                             Mode = "mediqrg",
                             Poids = NULL,
                             Test = "none",
@@ -310,6 +342,7 @@ SilentTabQuanti <- function(.Data,
                                                          Prec = Prec,
                                                          PMissing = PMissing,
                                                          NomVariable = NomVariable,
+                                                         Overall = Overall,
                                                          Mode = Mode,
                                                          Poids = !!Poids,
                                                          Test = Test,
