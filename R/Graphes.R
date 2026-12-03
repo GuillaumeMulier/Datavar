@@ -43,7 +43,7 @@ GGBar <- function(VarBinaire, VarCroise = NULL, Poids, Prec) {
 #'
 GGHist <- function(VarQuanti, Poids, Bins = 10) {
     Graphe <- ggplot2::ggplot(data = NULL, ggplot2::aes(x = VarQuanti, weights = Poids)) +
-      ggplot2::geom_histogram(color = "white", fill = "#333333", bins = Bins, size = 2) +
+      ggplot2::geom_histogram(color = "white", fill = "#333333", bins = Bins, linewidth = 2) +
       ggplot2::theme_void()
   return(Graphe)
 }

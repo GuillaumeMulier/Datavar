@@ -208,7 +208,7 @@ TabQuanti <- function(.Data,
     Tableau <- rbind(Tableau,
                      c(NomVariable,
                        ifelse(Langue == "fr", paste0("Différence de moyennes, CI", round(100 * ConfLevel), "%"), paste0("Mean difference, IC", round(100 * ConfLevel), "%")),
-                       ""))
+                       "", if (Grapher) "" else NULL))
     if (Test != "none") Tableau2$pval <- Pval
     if (Grapher) {
       message(Information("Graphs aren't supported in multivariate description for unpaired data."))
@@ -258,11 +258,13 @@ TabQuanti <- function(.Data,
   # Simplify table if no missing values
   if (Simplif && NbNa == 0) {
     Tableau[1, 2] <- "N"
-    Tableau[1, if (is.null(y)) 3 else if (Overall) 3:5 else 3:4] <- gsub("^(.+), .*$", "\\1", Tableau[1, if (is.null(y)) 3 else if (Overall) 3:5 else 3:4])
+    Tableau[1, if (is.null(y)) 3 else if (Overall & !Grapher) 3:5 else if (Overall) c(3, 5:6) else 3:4] <- gsub("^(.+), .*$", "\\1", Tableau[1, if (is.null(y)) 3 else if (Overall & !Grapher) 3:5 else if (Overall) c(3, 5:6) else 3:4])
   }
 
   class(Tableau) <- c("tab_description", class(Tableau))
-  attr(Tableau, "Grapher") <- Grapher & (is.null(y) | !is.null(Paired))
+  attr(Tableau, "Grapher") <- Grapher & (is.null(y) | Overall)
+  attr(Tableau, "Comparer") <- Test != "none"
+  attr(Tableau, "Overall") <- Overall
   return(Tableau)
 
 }
